@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 # ==================== Qwen Embedding API ====================
 # 使用 DashScope 的 text-embedding-v3 模型生成向量
 # 返回 1024 维向量
-from smart_voyage_demo.config import Config
+from smart_voyage.config import Config
 conf = Config()
 DASHSCOPE_API_KEY = conf.api_key  # 从项目配置获取 API Key
 EMBEDDING_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings"
