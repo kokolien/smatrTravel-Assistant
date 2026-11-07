@@ -107,8 +107,9 @@ from langchain_mcp_adapters.tools import load_mcp_tools
 # load_mcp_tools -- 获取MCPserver端的工具列表，装车StructrueTool
 from langchain.agents import create_agent
 
-from smart_voy_gz10.config import Config
-from smart_voy_gz10.create_logger import logger
+from smart_voyage.config import Config
+from smart_voyage.create_logger import logger
+from smart_voyage.utils.followup import parse_agent_output
 from datetime import datetime
 import pytz
 
@@ -193,7 +194,14 @@ async def query_trip(conversation: str) -> dict:
 用户说"有没有旅行保险"
 → 立即调用 query_insurance() 查询所有类型
 
-**记住：能调用工具时就调用工具，不要只回复文字！**"""
+**记住：能调用工具时就调用工具，不要只回复文字！**
+
+## 最终输出格式（必须严格遵守）
+- 只能输出一个 JSON 对象，不要输出 Markdown 代码块，不要输出任何额外文字。
+- 当需要用户补充或修改查询信息（缺少必要参数、信息不足，或未查到数据需要确认条件）时，输出：
+  {{"need_more_info": true, "message": "追问或提示用户的内容"}}
+- 当已经得到确定的查询/预订结果时，输出：
+  {{"need_more_info": false, "message": "最终答复内容"}}"""
 
                 agent = create_agent(
                     model=llm,
@@ -204,7 +212,11 @@ async def query_trip(conversation: str) -> dict:
             "messages": [{"role": "user", "content": conversation}]  # 用户输入的查询内容
         })
 
-                return {"status": "success", "message": response["messages"][-1].content}
+                raw_text = response["messages"][-1].content
+                if not isinstance(raw_text, str):
+                    raw_text = str(raw_text)
+                need_more_info, message = parse_agent_output(raw_text)
+                return {"status": "success", "need_more_info": need_more_info, "message": message}
 
     except ExceptionGroup as eg:
         first_exc = eg.exceptions[0] if eg.exceptions else eg
@@ -264,29 +276,11 @@ class TripQueryServer(A2AServer):
 
             if trip_result.get("status") == "success":
                 result_text = trip_result.get("message", "")
+                # 优先使用结构化输出中的 need_more_info 标记，避免仅靠关键词猜测导致的误判
+                need_more_info = bool(trip_result.get("need_more_info", False))
 
-                # 检查是否是追问消息（需要用户补充查询条件）
-                # 使用更全面的关键词列表来判断是否是追问
-                follow_up_keywords = [
-                    # 明确的追问关键词
-                    "请提供", "请确认", "请告诉我", "请补充",
-                    "需要您提供", "需要您补充", "缺少", "未提供",
-                    "无法查询", "无法确定", "请指定", "请输入",
-                    # 询问缺失信息的模式
-                    "哪个城市", "什么城市", "哪一天", "哪个日期",
-                    "具体日期", "取车城市", "没有提供",
-                    "信息不足", "暂未找到", "未找到",
-                    # 询问用户需求的模式
-                    "请问您需要", "请问您想", "请问您要",
-                    "请告诉我您的", "请说明", "需要以下信息",
-                    "必要信息", "基本信息", "具体需求",
-                    # 表示无法执行的情况
-                    "无法为您", "暂时无法", "需要先"
-                ]
-                is_follow_up = any(keyword in result_text for keyword in follow_up_keywords)
-
-                if is_follow_up:
-                    # 需要用户补充信息
+                if need_more_info:
+                    # 缺少查询条件（或需要用户确认/修改条件），转入等待用户补充输入
                     task.status = TaskStatus(
                         state=TaskState.INPUT_REQUIRED,
                         message={"role": "agent", "content": {"text": result_text}}

@@ -37,6 +37,7 @@ from langchain_mcp_adapters.tools import load_mcp_tools
 from langchain.agents import create_agent
 from smart_voyage.config import Config
 from smart_voyage.create_logger import logger
+from smart_voyage.utils.followup import parse_agent_output
 from datetime import datetime
 import pytz #时区
 
@@ -55,6 +56,10 @@ llm = ChatOpenAI(
 
 # MCP 服务器运行在 8002 端口
 MCP_URL = "http://127.0.0.1:8002/mcp"
+
+# 追问判定统一使用 utils/followup.parse_agent_output：
+# 优先读取 LLM 结构化输出中的 need_more_info，解析失败再按 [追问] 标记/关键词兜底。
+
 #
 async def query_weather(conversation: str) -> dict:
     """通过 LangChain Agent + MCP Tools 执行天气查询"""
@@ -76,15 +81,23 @@ async def query_weather(conversation: str) -> dict:
                 # 定义 Agent 的系统 Prompt，指引 LLM 提取参数并调用天气工具
                 # create_agent 接受 system_prompt 字符串参数，使用 f-string 直接嵌入当前日期
                 system_prompt = f"""你是一个天气查询助手，能够调用工具来查询天气信息。
-                你需要仔细分析用户的问题，从问题中提取工具需要的参数（城市、日期等），然后调用对应的查询工具。
-                如果用户提供的信息不足以提取到调用工具的所有必要参数，则向用户追问，以获取该信息。不能自己编撰参数。
-                注意：
-                - 用户可能使用相对时间，如"明天"、"后天"、"今天"、"未来3天"等，请根据当前日期转换为具体日期（YYYY-MM-DD格式）。
-                - 如果用户只给了城市没给日期，需要追问日期。
-                - 如果用户只给了日期没给城市，需要追问城市。
-                查询到结果后，请用清晰的中文格式化输出天气信息，包括城市、日期、天气状况、温度、湿度、风向、降水量等。
-                如果未查到数据，请回复"未找到相关天气数据，请确认或修改查询条件。"
-                当前日期是{current_date}。"""
+你需要仔细分析用户的问题，从问题中提取工具需要的参数（城市、日期等），然后调用对应的查询工具。
+如果用户提供的信息不足以提取到调用工具的所有必要参数，则向用户追问，以获取该信息。不能自己编撰参数。
+
+重要规则：
+1. 用户可能使用相对时间，如"明天"、"后天"、"今天"、"未来3天"等，请根据当前日期转换为具体日期（YYYY-MM-DD格式）。
+2. 如果用户只给了城市没给日期，需要追问日期；如果用户只给了日期没给城市，需要追问城市。
+3. 查询到结果后，请用清晰的中文格式化输出天气信息，包括城市、日期、天气状况、温度、湿度、风向、降水量等。
+4. 如果未查到数据，需要用户确认或修改查询条件，此时应视为需要用户补充/修改信息。
+
+最终输出要求（必须严格遵守）：
+- 只能输出一个 JSON 对象，不要输出 Markdown 代码块，不要输出任何额外文字。
+- 当需要用户补充或修改查询信息（例如缺少城市/日期，或未查到数据需要确认条件）时，输出：
+  {{"need_more_info": true, "message": "追问或提示用户的内容"}}
+- 当已经得到确定的查询结果时，输出：
+  {{"need_more_info": false, "message": "最终答复内容"}}
+
+当前日期是{current_date}。"""
                 # 创建基于工具调用的 Agent
                 agent = create_agent(
                     #大模型 --- 具有fuction call功能
@@ -98,7 +111,11 @@ async def query_weather(conversation: str) -> dict:
             "messages": [{"role": "user", "content": conversation}]  # 用户输入的查询内容
         })
 
-                return {"status": "success", "message": response["messages"][-1].content}
+                raw_text = response["messages"][-1].content
+                if not isinstance(raw_text, str):
+                    raw_text = str(raw_text)
+                need_more_info, message = parse_agent_output(raw_text)
+                return {"status": "success", "need_more_info": need_more_info, "message": message}
 
     except ExceptionGroup as eg:
 
@@ -154,9 +171,11 @@ class WeatherQueryServer(A2AServer):
             # 根据结果设置任务状态
             if weather_result.get("status") == "success":
                 result_text = weather_result.get("message", "")
+                # 优先使用结构化输出中的 need_more_info 标记，避免仅靠关键词猜测导致的误判
+                need_more_info = bool(weather_result.get("need_more_info", False))
 
-                # 检查是否是追问消息，检查是否缺少查询条件
-                if "请提供" in result_text or "请确认" in result_text:
+                if need_more_info:
+                    # 缺少查询条件（或需要用户确认/修改条件），转入等待用户补充输入
                     task.status = TaskStatus(
                         state=TaskState.INPUT_REQUIRED,
                         message={"role": "agent", "content": {"text": result_text}}
