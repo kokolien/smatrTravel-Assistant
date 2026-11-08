@@ -24,10 +24,10 @@ class Config:
 
         # mysql数据库配置
         self.host = 'localhost'
-        # 如果mysql还没有这个用户，需要先手动创建这个用户和密码，工作中一般不用root，会root会有安全风险
-        #CREATE USER 'smart_yoyage'@'%' IDENTIFIED BY '123456';
-        #GRANT ALL PRIVILEGES ON travel_rag.* TO 'smart_yoyage'@'%';
-        #FLUSH PRIVILEGES;
+        # 如果mysql还没有这个用户，需要先手动创建这个用户和密码，工作中一般不用root，用root会有安全风险
+        # CREATE USER 'smart_yoyage'@'%' IDENTIFIED BY '123456';
+        # GRANT ALL PRIVILEGES ON travel_rag.* TO 'smart_yoyage'@'%';
+        # FLUSH PRIVILEGES;
         self.user = 'smart_yoyage' # 不是root
         self.password = '123456'
         self.port = 3307

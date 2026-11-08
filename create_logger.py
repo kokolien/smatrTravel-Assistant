@@ -15,7 +15,7 @@
 import logging
 import os
 
-from config import Config
+from smart_voyage.config import Config
 
 
 def setup_logger(name, log_file='logs/app.log'):
