@@ -185,7 +185,7 @@ conf = Config()  # 全局配置实例，包含模型参数、意图映射等
 # A2A 子代理调用超时（秒）
 # 子代理内部是一条 LLM + MCP 工具链，耗时较长；但必须有上限，
 # 否则某个子代理卡死会把主服务的请求一直挂着（前端表现为"永远加载中"）。
-AGENT_TIMEOUT = 150
+AGENT_TIMEOUT = 15
 
 # 系统支持的意图白名单（用于过滤模型返回的非法意图）
 SUPPORTED_INTENTS = {
@@ -234,9 +234,9 @@ class ChatService:
         # 创建代理网络实例，给它起个名字
         self.agent_network = AgentNetwork(name="旅行助手网络")
         # 向网络中注册子代理，使用自定义超时（120秒），避免子代理 LLM+MCP 调用链超时
-        self.agent_network.add("WeatherQueryAssistant", A2AClient("http://localhost:5005", timeout=120))
-        self.agent_network.add("TicketAssistant", A2AClient("http://localhost:5006", timeout=120))
-        self.agent_network.add("TripAssistant", A2AClient("http://localhost:5007", timeout=120))
+        self.agent_network.add("WeatherQueryAssistant", A2AClient("http://localhost:5005", timeout=30))
+        self.agent_network.add("TicketAssistant", A2AClient("http://localhost:5006", timeout=30))
+        self.agent_network.add("TripAssistant", A2AClient("http://localhost:5007", timeout=30))
 
         # ========== 2. 初始化大模型连接 ==========
         # 使用 LangChain 的 ChatOpenAI 接口连接大模型
@@ -246,7 +246,10 @@ class ChatService:
             model=conf.model_name,     # 模型名称，如 ""
             api_key=conf.api_key,      # API 密钥
             base_url=conf.base_url,    # API 基础地址
-            temperature=0.1            # 温度参数：越小输出越确定、越稳定（0.1表示比较严谨）
+            temperature=0.1,            # 温度参数：越小输出越确定、越稳定（0.1表示比较严谨）
+            timeout = 30,  # 新增：原来没有超时
+            max_retries = 1,  # 新增
+            extra_body = {"enable_thinking": False},  # 新增：关键
         )
 
         # ========== 3. 初始化记忆和对话状态 ==========

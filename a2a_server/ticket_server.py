@@ -129,7 +129,10 @@ llm = ChatOpenAI(
     model=conf.model_name,
     base_url=conf.base_url,
     api_key=conf.api_key,
-    temperature=conf.temperature
+    temperature=conf.temperature,
+    timeout=30,                              # 新增：原来没有超时
+    max_retries=1,                           # 新增
+    extra_body={"enable_thinking": False},   # 新增：关键
 )
 
 # 票务MCP 服务器运行在 8001 端口
