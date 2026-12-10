@@ -395,9 +395,12 @@ Python 3.11 或 3.12；MySQL 8；Milvus（旅游团检索需要）；DashScope A
 
 ### 安装
 
-将仓库检出到名为 `smart_voyage` 的目录（服务端使用 `from smart_voyage.xxx` 的绝对导入，目录名需一致）。
+服务端使用 `from smart_voyage.xxx` 的绝对包导入，**克隆时目录名必须指定为 `smart_voyage`**，否则启动会报 `ModuleNotFoundError`。
 
 ```powershell
+git clone https://github.com/kokolien/smatrTravel-Assistant.git smart_voyage
+cd smart_voyage
+
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
@@ -414,7 +417,7 @@ Copy-Item .env.example .env
 
 ### 启动服务
 
-在仓库的上级目录打开独立终端，先起三个 MCP 服务，再起三个 A2A 智能体。
+MCP 与 A2A 服务以 `smart_voyage` 包的形式启动，需要在**仓库的上级目录**（执行 `cd ..` 回到 `smart_voyage` 之外）打开终端，先起三个 MCP 服务，再起三个 A2A 智能体。
 
 | 服务 | 启动命令 | 端口 |
 |---|---|---|
@@ -425,7 +428,7 @@ Copy-Item .env.example .env
 | 票务 A2A | `python -m smart_voyage.a2a_server.ticket_server` | 5006 |
 | 行程 A2A | `python -m smart_voyage.a2a_server.trip_server` | 5007 |
 
-最后在仓库根目录启动主服务：
+最后另开一个终端，回到仓库根目录（`cd smart_voyage`）启动主服务：
 
 ```powershell
 python api_server.py
