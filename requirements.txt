@@ -1,0 +1,31 @@
+# SmartVoyage 运行依赖
+# 安装：pip install -r requirements.txt
+# 运行环境：Python 3.11 / 3.12（以下版本为本项目实测环境）
+
+# ---------- Web 服务 ----------
+fastapi==0.116.1            # REST 接口、SSE 流式响应
+uvicorn==0.35.0             # ASGI 服务器
+pydantic==2.11.7            # 请求体校验
+
+# ---------- 编排与大模型接入 ----------
+langchain==1.3.9            # Prompt 模板、链式调用、Agent 执行
+langchain-openai==0.3.28    # 以 OpenAI 兼容协议接入 DashScope / Qwen
+
+# ---------- 智能体协议（A2A） ----------
+python-a2a==0.5.4           # AgentCard 注册、任务下发、能力发现
+
+# ---------- 工具协议（MCP） ----------
+mcp==1.18.0                 # MCP 服务端（Streamable HTTP）
+langchain-mcp-adapters==0.1.11  # 把 MCP 工具挂载到 LangChain Agent
+
+# ---------- 数据层 ----------
+mysql-connector-python==9.4.0   # 业务数据与记忆持久化
+pymilvus==2.6.18                # 旅游团向量检索
+
+# ---------- 通用 ----------
+requests==2.32.4            # 和风天气、Embedding 等外部 HTTP 调用
+python-dotenv==1.1.1        # 加载 .env 配置
+pytz==2025.2                # 时区处理（Asia/Shanghai）
+
+# ---------- 可选：天气数据定时入库 ----------
+schedule==1.2.2             # utils/spider_weather.py 的定时调度
