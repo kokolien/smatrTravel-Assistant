@@ -1,105 +1,4 @@
-# ============================================================
-# MCP 行程管家服务模块
-# 功能：提供租车查询/预订、旅游团语义检索、保险查询/购买的 MCP 工具接口
-# 启动命令：python mcp_server/mcp_trip_server.py
-# 访问地址：http://127.0.0.1:8003/mcp
-#
-# 混合数据源架构：
-#   ┌─────────────────────────────────────────────────────────────┐
-#   │                     数据源分布                               │
-#   ├─────────────────────────────────────────────────────────────┤
-#   │  MySQL 数据库          │  Milvus 向量数据库                  │
-#   │  - car_rentals (租车)  │  - tour_groups (旅游团语义检索)     │
-#   │  - insurances (保险)   │    使用 RAG + Qwen Embedding        │
-#   └─────────────────────────────────────────────────────────────┘
-#
-# 调用流程图：
-#
-#   AI 智能体（如 Claude）
-#        │
-#        ▼
-#   ┌─────────────────────────────┐
-#   │  MCP Server (端口 8003)      │
-#   │  create_trip_mcp_server()   │
-#   │  FastMCP("TripTools")       │
-#   └──────────────┬──────────────┘
-#                  │
-#        ┌─────────┴─────────┐
-#        │  根据工具名称路由   │
-#        └─────────┬─────────┘
-#                  │
-#   ┌──────────────┼──────────────┬──────────────┐
-#   ▼              ▼              ▼              ▼
-# query_car    query_tour     query_        order_*
-# _rental      _group         insurance    （预订）
-#   │              │              │              │
-#   │              │              │              │
-#   ▼              ▼              ▼              ▼
-# MySQL        Milvus+API     MySQL        直接返回
-# 查询         语义检索       查询         模拟结果
-#   │              │              │              │
-#   │        ┌─────┴─────┐       │              │
-#   │        ▼           ▼       │              │
-#   │   Qwen API    Milvus       │              │
-#   │   Embedding   向量搜索     │              │
-#   │        │           │       │              │
-#   │        └─────┬─────┘       │              │
-#   │              ▼             │              │
-#   │        返回匹配旅游团       │              │
-#   │              │             │              │
-#   └──────────────┴─────────────┘              │
-#                  │                            │
-#                  ▼                            ▼
-#         结果处理 + JSON 序列化          返回预订成功消息
-#                  │                            │
-#                  └────────────┬───────────────┘
-#                               ▼
-#                      JSON 字符串返回给 AI 智能体
-#
-# 旅游团语义检索（RAG）详细流程：
-#
-#   用户输入: "想看雪山的地方"
-#        │
-#        ▼
-#   ┌─────────────────────────┐
-#   │ Qwen Embedding API      │
-#   │ text-embedding-v3       │
-#   │ 文本 → 向量 (1024维)     │
-#   └───────────┬─────────────┘
-#               │
-#               ▼
-#   ┌─────────────────────────┐
-#   │ Milvus 向量数据库        │
-#   │ COSINE 相似度搜索        │
-#   │ 可选: city 过滤条件      │
-#   └───────────┬─────────────┘
-#               │
-#               ▼
-#   返回 Top-K 匹配结果
-#   (tour_id, tour_name, city, days, price, similarity)
-#
-# 返回格式示例：
-#   {
-#     "status": "success",
-#     "data": [
-#       {
-#         "tour_id": "T001",
-#         "tour_name": "丽江雪山探秘5日游",
-#         "city": "丽江",
-#         "days": 5,
-#         "price": 3999.0,
-#         "similarity": 0.8956
-#       }
-#     ]
-#   }
-#
-# 数据库/集合说明：
-#   MySQL:
-#     car_rentals   - 租车表（公司、车型、价格、座位数等）
-#     insurances    - 保险表（类型、保额、保障范围等）
-#   Milvus:
-#     tour_groups   - 旅游团向量集合（嵌入向量 + 元数据）
-# ============================================================
+"""提供旅游团语义检索、租车和旅行保险的 MCP 工具。"""
 
 import mysql.connector
 import json
@@ -112,14 +11,7 @@ from smart_voyage.create_logger import logger
 from smart_voyage.utils.format import DateEncoder, default_encoder
 
 conf = Config()
-#
-# MILVUS_HOST = "localhost"
-# MILVUS_PORT = 19530
-# COLLECTION_NAME = "tour_groups"
-# EMBEDDING_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings"
-# EMBEDDING_DIM = 1024
 
-#RAG 的在线部分，用户query转向量
 def get_embedding(text: str) -> list:
     """调用 Qwen Embedding API 生成文本向量"""
     import requests
@@ -198,7 +90,7 @@ class TripService:
             logger.error(f"票务查询错误: {str(e)}")
             return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
 
-    # ========== 租车查询（MySQL） ==========
+    # 租车查询（MySQL）
 
     def query_car_rental(self, pickup_city: str, return_city: str, date: str, car_type: str = None) -> str:
         """
@@ -215,7 +107,7 @@ class TripService:
             params.append(car_type)
         return self._execute_query(sql, params)
 
-    # ========== 旅游团查询（Milvus RAG） ==========
+    # 旅游团查询（Milvus RAG）
 
     def query_tour_group(self, query_text: str, city: str = None) -> str:
         """
@@ -244,7 +136,7 @@ class TripService:
             logger.error(f"旅游团 RAG 查询错误: {str(e)}")
             return json.dumps({"status": "error", "message": f"旅游团查询出错：{str(e)}"}, ensure_ascii=False)
 
-    # ========== 保险查询（MySQL） ==========
+    # 保险查询（MySQL）
 
     def query_insurance(self, insurance_type: str = None) -> str:
         """
@@ -260,7 +152,7 @@ class TripService:
             params.append(insurance_type)
         return self._execute_query(sql, params)
 
-    # ========== 三个预订方法 ==========
+    # 三个预订方法
 
     def order_car_rental(self, date: str, car_type: str, number: int) -> str:
         """预订租车"""
@@ -313,7 +205,7 @@ def create_trip_mcp_server():
     def query_insurance(insurance_type: str = None) -> str:
         return service.query_insurance(insurance_type)
 
-    # ========== 注册预订工具 ==========
+    # 注册预订工具
 
     @trip_mcp.tool(
         name="order_car_rental",
@@ -338,11 +230,9 @@ def create_trip_mcp_server():
     def order_insurance(insurance_type: str, date: str, number: int) -> str:
         logger.info(f"正在购买保险: {insurance_type}, {date}, {number}份")
         return service.order_insurance(insurance_type, date, number)
-    #trip_mcp.run(transport="streamable-http")
     logger.info("=== 票务MCP服务器信息 ===")
     logger.info(f"名称: {trip_mcp.name}")
     logger.info(f"描述: {trip_mcp.instructions}")
-    #启动
     trip_mcp.run(transport="streamable-http")
     return trip_mcp
 if __name__ == '__main__':

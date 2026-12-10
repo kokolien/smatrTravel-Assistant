@@ -1,14 +1,10 @@
--- ============================================================
--- SmartVoyage 全量建表脚本
--- 合并所有业务表的 CREATE TABLE 语句
--- 数据库: travel_rag
--- ============================================================
+-- 在测试库中重建 travel_rag 和所需表。
 
 DROP DATABASE IF EXISTS travel_rag;
 CREATE DATABASE travel_rag CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE travel_rag;
 
--- ==================== 火车票表 ====================
+-- 火车票表
 DROP TABLE IF EXISTS train_tickets;
 CREATE TABLE train_tickets (
     id INT AUTO_INCREMENT PRIMARY KEY COMMENT '主键，自增，唯一标识每条记录',
@@ -25,7 +21,7 @@ CREATE TABLE train_tickets (
     UNIQUE KEY unique_train (departure_time, train_number, seat_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='火车票信息表';
 
--- ==================== 航班机票表 ====================
+-- 航班机票表
 DROP TABLE IF EXISTS flight_tickets;
 CREATE TABLE flight_tickets (
     id INT AUTO_INCREMENT PRIMARY KEY COMMENT '主键，自增，唯一标识每条记录',
@@ -42,7 +38,7 @@ CREATE TABLE flight_tickets (
     UNIQUE KEY unique_flight (departure_time, flight_number, cabin_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='航班机票信息表';
 
--- ==================== 演唱会票表 ====================
+-- 演唱会票表
 DROP TABLE IF EXISTS concert_tickets;
 CREATE TABLE concert_tickets (
     id INT AUTO_INCREMENT PRIMARY KEY COMMENT '主键，自增',
@@ -59,7 +55,7 @@ CREATE TABLE concert_tickets (
     UNIQUE KEY unique_concert (start_time, artist, ticket_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='演唱会门票信息表';
 
--- ==================== 天气数据表 ====================
+-- 天气数据表
 DROP TABLE IF EXISTS weather_data;
 CREATE TABLE IF NOT EXISTS weather_data (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -95,7 +91,7 @@ CREATE TABLE IF NOT EXISTS weather_data (
     UNIQUE KEY unique_city_date (city, fx_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='天气数据表';
 
--- ==================== 租车表 ====================
+-- 租车表
 DROP TABLE IF EXISTS car_rentals;
 CREATE TABLE car_rentals (
     id INT AUTO_INCREMENT PRIMARY KEY COMMENT '主键，自增',
@@ -114,7 +110,7 @@ CREATE TABLE car_rentals (
     UNIQUE KEY unique_car (company, car_model, pickup_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租车信息表';
 
--- ==================== 保险表 ====================
+-- 保险表
 DROP TABLE IF EXISTS insurances;
 CREATE TABLE insurances (
     id INT AUTO_INCREMENT PRIMARY KEY COMMENT '主键，自增',
@@ -132,7 +128,7 @@ CREATE TABLE insurances (
     UNIQUE KEY unique_insurance (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='旅行保险信息表';
 
--- ==================== 用户偏好表 ====================
+-- 用户偏好表
 CREATE TABLE IF NOT EXISTS user_profiles (
     profile_key VARCHAR(50) NOT NULL COMMENT '偏好键名',
     profile_value VARCHAR(200) NOT NULL COMMENT '偏好值',
@@ -140,7 +136,7 @@ CREATE TABLE IF NOT EXISTS user_profiles (
     PRIMARY KEY (profile_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户偏好';
 
--- ==================== 查询历史表 ====================
+-- 查询历史表
 CREATE TABLE IF NOT EXISTS query_history (
     id INT AUTO_INCREMENT PRIMARY KEY COMMENT '主键',
     intent_type VARCHAR(30) NOT NULL COMMENT '意图类型：weather/flight/train等',
@@ -149,7 +145,7 @@ CREATE TABLE IF NOT EXISTS query_history (
     INDEX idx_time (query_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='查询历史';
 
--- ==================== 短期对话表 ====================
+-- 短期对话表
 CREATE TABLE IF NOT EXISTS short_term_messages (
     id INT AUTO_INCREMENT PRIMARY KEY COMMENT '主键',
     role VARCHAR(10) NOT NULL COMMENT '消息角色：user 或 assistant',

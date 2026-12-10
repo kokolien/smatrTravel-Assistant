@@ -1,75 +1,4 @@
-# ============================================================
-# MCP 票务服务模块
-# 功能：提供火车票、机票、演唱会票的查询与预定的 MCP 工具接口
-# 数据源：MySQL 数据库（train_tickets / flight_tickets / concert_tickets 表）
-# 启动命令：python mcp_server/mcp_ticket_server.py
-# 访问地址：http://127.0.0.1:8001/mcp
-#
-# 调用流程图：
-#
-#   AI 智能体（如 Claude）
-#        │
-#        ▼
-#   ┌─────────────────────────────┐
-#   │  MCP Server (端口 8001)      │
-#   │  create_ticket_mcp_server() │
-#   │  FastMCP("TicketTools")     │
-#   └──────────────┬──────────────┘
-#                  │
-#        ┌─────────┴─────────┐
-#        │  根据工具名称路由   │
-#        └─────────┬─────────┘
-#                  │
-#   ┌──────────────┼──────────────┬──────────────┐
-#   ▼              ▼              ▼              ▼
-# query_train  query_flight  query_concert   order_*（预定）
-#   │              │              │              │
-#   └──────────────┴──────────────┘              │
-#                  │                             │
-#                  ▼                             ▼
-#         TicketService 方法              直接返回模拟结果
-#                  │                      （演示模式）
-#                  ▼
-#         _execute_query(sql, params)
-#                  │
-#                  ▼
-#         ┌──────────────────┐
-#         │  MySQL 数据库     │
-#         │  参数化查询       │
-#         │  (防 SQL 注入)    │
-#         └────────┬─────────┘
-#                  │
-#        ┌─────────┴─────────┐
-#        │   查询结果处理     │
-#        │  转换 date/Decimal │
-#        │  序列化为 JSON     │
-#        └─────────┬─────────┘
-#                  ▼
-#         JSON 字符串返回给 AI 智能体
-#
-#   返回格式示例：
-#   {
-#     "status": "success",
-#     "data": [
-#       {
-#         "id": 1,
-#         "departure_city": "北京",
-#         "arrival_city": "上海",
-#         "departure_time": "2026-05-01 08:00:00",
-#         "arrival_time": "2026-05-01 12:30:00",
-#         "train_number": "G101",
-#         "seat_type": "二等座",
-#         "price": 553.0,
-#         "remaining_seats": 120
-#       }
-#     ]
-#   }
-#
-# 数据库表说明：
-#   train_tickets    - 火车票表（车次、座位类型、余票等）
-#   flight_tickets   - 机票表（航班号、舱位类型、余票等）
-#   concert_tickets  - 演唱会票表（艺人、场馆、票类型等）
-# ============================================================
+"""提供火车票、机票和演出票的 MCP 工具。"""
 
 import mysql.connector
 import json
@@ -84,7 +13,6 @@ from smart_voyage.utils.format import DateEncoder, default_encoder
 conf = Config()
 
 
-# 票务服务类
 class TicketService:
     def __init__(self):
         self.conn = mysql.connector.connect(

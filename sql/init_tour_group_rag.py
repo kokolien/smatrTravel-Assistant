@@ -1,11 +1,4 @@
-"""
-需求：初始化旅游团 RAG 系统
-思路：
-1. 定义旅游团数据（城市、线路名称、天数、价格、行程亮点等）
-2. 使用 Qwen 的 Embedding API 将每团行程亮点生成向量
-3. 在本地 Milvus 中创建 Collection 并插入数据
-4. 支持后续通过语义搜索匹配用户意图的旅游团
-"""
+"""生成旅游团的文本向量并初始化 Milvus 检索集合。"""
 
 import json
 import os
@@ -13,16 +6,12 @@ import sys
 import requests
 from pymilvus import connections, Collection, CollectionSchema, FieldSchema, DataType, utility
 
-# 将项目根目录加入 Python 路径，以便导入配置
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-# ==================== Qwen Embedding API ====================
-# 使用 DashScope 的 text-embedding-v3 模型生成向量
-# 返回 1024 维向量
 from smart_voyage.config import Config
 conf = Config()
-DASHSCOPE_API_KEY = conf.api_key  # 从项目配置获取 API Key
-EMBEDDING_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings"
+DASHSCOPE_API_KEY = conf.api_key
+EMBEDDING_URL = conf.embedding_url
 
 
 def get_embedding(text: str) -> list:
@@ -42,16 +31,16 @@ def get_embedding(text: str) -> list:
     payload = {
         "model": "text-embedding-v3",
         "input": [text],
-        "dimensions": 1024
+        "dimensions": conf.embedding_dim
     }
     response = requests.post(EMBEDDING_URL, headers=headers, json=payload, timeout=30)
     result = response.json()
     return result["data"][0]["embedding"]
 
 
-# ==================== 旅游团数据 ====================
+# 旅游团数据
 TOUR_GROUPS = [
-    # ========== 云南 ==========
+    # 云南
     {
         "tour_id": "YN001",
         "tour_name": "云南丽江大理双飞6日游",
@@ -105,7 +94,7 @@ TOUR_GROUPS = [
         "highlights": "世界自然遗产石林+抚仙湖环湖+滇池喂海鸥，含昆明市区接送，品尝过桥米线"
     },
 
-    # ========== 四川 ==========
+    # 四川
     {
         "tour_id": "SC001",
         "tour_name": "九寨沟黄龙双飞5日游",
@@ -159,7 +148,7 @@ TOUR_GROUPS = [
         "highlights": "金顶云海+乐山大佛+峨眉山猴区，含索道票，住山顶酒店可看日出，品尝峨眉山素斋"
     },
 
-    # ========== 北京 ==========
+    # 北京
     {
         "tour_id": "BJ001",
         "tour_name": "北京经典5日游",
@@ -200,7 +189,7 @@ TOUR_GROUPS = [
         "highlights": "南锣鼓巷+胡同自行车游+老北京炸酱面制作体验+京剧欣赏+三里屯夜游，住胡同四合院客栈"
     },
 
-    # ========== 上海 ==========
+    # 上海
     {
         "tour_id": "SH001",
         "tour_name": "上海迪士尼+外滩3日游",
@@ -228,7 +217,7 @@ TOUR_GROUPS = [
         "highlights": "外滩+苏州园林+拙政园+杭州西湖+灵隐寺+乌镇水乡，含高铁票，全程四星酒店，品西湖醋鱼和松鼠桂鱼"
     },
 
-    # ========== 海南 ==========
+    # 海南
     {
         "tour_id": "HN001",
         "tour_name": "三亚亚龙湾5日度假游",
@@ -256,7 +245,7 @@ TOUR_GROUPS = [
         "highlights": "骑楼老街+东郊椰林+博鳌亚洲论坛+万泉河漂流，品尝文昌鸡和海南粉，住海边民宿"
     },
 
-    # ========== 西藏 ==========
+    # 西藏
     {
         "tour_id": "XZ001",
         "tour_name": "拉萨布达拉宫+纳木错7日游",
@@ -284,7 +273,7 @@ TOUR_GROUPS = [
         "highlights": "珠峰大本营+绒布寺+珠峰日出+岗巴拉山口+扎什伦布寺，越野车全程，含氧气装备和高山向导，极限挑战"
     },
 
-    # ========== 桂林 ==========
+    # 桂林
     {
         "tour_id": "GL001",
         "tour_name": "桂林阳朔漓江4日游",
@@ -312,7 +301,7 @@ TOUR_GROUPS = [
         "highlights": "漓江游船+银子岩溶洞+两江四湖夜游+独秀峰，含桂林米粉和啤酒鱼，适合短途出行"
     },
 
-    # ========== 西安 ==========
+    # 西安
     {
         "tour_id": "XA001",
         "tour_name": "西安兵马俑+华清池3日游",
@@ -342,11 +331,11 @@ TOUR_GROUPS = [
 ]
 
 
-# ==================== Milvus 初始化 ====================
-MILVUS_HOST = "localhost"
-MILVUS_PORT = 19530
-COLLECTION_NAME = "tour_groups"
-DIMENSION = 1024  # text-embedding-v3 输出维度
+# Milvus 初始化
+MILVUS_HOST = conf.milvus_host
+MILVUS_PORT = conf.milvus_port
+COLLECTION_NAME = conf.tour_group_collection
+DIMENSION = conf.embedding_dim
 
 
 def create_tour_group_collection():

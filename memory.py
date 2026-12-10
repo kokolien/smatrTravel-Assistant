@@ -1,92 +1,4 @@
-"""
-需求：实现SmartVoyage的记忆管理模块，包括短期对话记忆、用户偏好记忆和当前任务上下文
-支持 MySQL 数据库持久化，服务重启后自动恢复记忆数据
-
-架构图：
-
-┌────────────────────────────────────────────────────────────────────────────┐
-│                         ConversationMemory  类                             │
-│                                                                            │
-│  ┌─────────────────── 内存层 (Memory) ───────────────────┐                │
-│  │                                                        │                │
-│  │  short_term_messages[]  ── 短期对话 (最多10条)         │                │
-│  │  user_profile{}         ── 用户偏好 (座位/舱位等)      │                │
-│  │  current_task{}         ── 当前任务上下文 (类型/城市)   │                │
-│  │  entity_history[]       ── 提取的实体历史 (最多20条)    │                │
-│  └────────────────────┬──────────────────────────────────┘                │
-│                       │ add / update / get                                 │
-│                       ▼                                                    │
-│  ┌─────────────────── 持久层 (MySQL) ────────────────────┐                │
-│  │                                                        │                │
-│  │  _db_conn ── mysql.connector 连接                      │                │
-│  │  set_db_connection() / _ensure_db()  连接管理          │                │
-│  │                                                        │                │
-│  │  ┌──────────────────────────────────────────────┐     │                │
-│  │  │  user_profiles 表                             │     │                │
-│  │  │  (profile_key PK, profile_value)              │     │                │
-│  │  │  save_profile_to_db()  ← INSERT ... UPSERT   │     │                │
-│  │  │  load_profile_from_db()  ← SELECT            │     │                │
-│  │  └──────────────────────────────────────────────┘     │                │
-│  │  ┌──────────────────────────────────────────────┐     │                │
-│  │  │  query_history 表                             │     │                │
-│  │  │  (id PK, intent_type, query_content,          │     │                │
-│  │  │   query_time)                                 │     │                │
-│  │  │  save_entity_to_db()   ← INSERT               │     │                │
-│  │  │  load_entities_from_db() ← SELECT ORDER BY    │     │                │
-│  │  └──────────────────────────────────────────────┘     │                │
-│  │  ┌──────────────────────────────────────────────┐     │                │
-│  │  │  short_term_messages 表                       │     │                │
-│  │  │  (id PK, role, content, message_time,         │     │                │
-│  │  │   message_order)                              │     │                │
-│  │  │  save_messages_to_db()   ← DELETE + INSERT    │     │                │
-│  │  │  load_messages_from_db() ← SELECT ORDER BY    │     │                │
-│  │  └──────────────────────────────────────────────┘     │                │
-│  │                                                        │                │
-│  │  clear_all_from_db()  ← 清空三张表                     │                │
-│  └────────────────────────────────────────────────────────┘                │
-│                                                                            │
-│  ┌─────────────────── 序列化层 ──────────────────────────┐                │
-│  │                                                        │                │
-│  │  to_dict()   → 导出记忆为 dict (实体仅取最近5条)       │                │
-│  │  from_dict() ← 从 dict 恢复记忆 (@classmethod)         │                │
-│  └────────────────────────────────────────────────────────┘                │
-└────────────────────────────────────────────────────────────────────────────┘
-
-数据流向：
-
-    用户消息 → add_message() → short_term_messages[] → save_messages_to_db()
-                                                      → MySQL: short_term_messages 表
-                                                      → (DELETE + 批量 INSERT)
-
-    偏好更新 → update_profile() → user_profile{}     → save_profile_to_db()
-                                                      → MySQL: user_profiles 表
-                                                      → (INSERT ... ON DUPLICATE KEY UPDATE)
-
-    实体提取 → extract_entities() → entity_history[]  → save_entity_to_db()
-                                                      → MySQL: query_history 表
-                                                      → (单条 INSERT)
-
-    服务重启 → load_profile_from_db()   → 恢复 user_profile{}
-              load_messages_from_db()   → 恢复 short_term_messages[]
-              load_entities_from_db()   → 恢复 entity_history[]
-
-方法分类：
-
-    写操作 (Write)          读操作 (Read)           序列化 (Serialize)
-    ──────────────────     ──────────────────      ──────────────────
-    add_message()          get_short_term_text()   to_dict()
-    update_profile()       get_profile_text()      from_dict()
-    update_task_context()
-    extract_entities()
-    clear()
-
-    持久化 (DB Write)       加载 (DB Read)          连接管理
-    ──────────────────     ──────────────────      ──────────────────
-    save_messages_to_db()  load_messages_from_db() set_db_connection()
-    save_profile_to_db()   load_profile_from_db()  _ensure_db()
-    save_entity_to_db()    load_entities_from_db()
-    clear_all_from_db()
-"""
+"""管理短期对话、用户偏好、任务上下文及其 MySQL 持久化。"""
 from datetime import datetime
 import json
 import mysql.connector
@@ -194,7 +106,7 @@ class ConversationMemory:
         memory.entity_history = data.get("entity_history", [])
         return memory
 
-    # ==================== 数据库持久化 ====================
+    # 数据库持久化
 
     def save_profile_to_db(self):
         """将用户偏好持久化到数据库（UPSERT）"""

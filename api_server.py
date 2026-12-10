@@ -1,6 +1,4 @@
-"""
-需求：SmartVoyage FastAPI后端服务器，提供REST API接口
-"""
+"""提供 SmartVoyage 网页、对话和记忆 API。"""
 import json
 import os
 import sys
@@ -12,11 +10,10 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 import uvicorn
 
-from chat_service import ChatService #主路由
+from chat_service import ChatService
 
 app = FastAPI(title="SmartVoyage API", description="基于A2A的旅行智能助手")
 
-# 全局服务实例
 chat_service = ChatService()
 
 
@@ -45,9 +42,7 @@ async def chat(request: ChatRequest):
 async def sse_generator(message: str):
     """SSE 生成器，逐字流式返回回复"""
     async for chunk in chat_service.chat_stream(message):
-        # SSE 格式：每行以 "data: " 开头，用空行分隔
         yield f"data: {json.dumps({'chunk': chunk}, ensure_ascii=False)}\n\n"
-    # 发送结束标记
     yield "data: [DONE]\n\n"
 
 

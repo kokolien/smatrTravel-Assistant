@@ -1,16 +1,4 @@
-"""
-行程管家 A2A 服务测试用例。
-
-包含：
-1. 单元测试：parse_agent_output 对行程场景追问/结果的判定。
-2. 状态映射测试：mock 掉 query_trip（不访问 MCP/LLM），验证 handle_task
-   在 success + need_more_info / success 结果 / error 三种情况下的 TaskState。
-3. 集成测试：请求运行中的行程 A2A 服务（默认 http://127.0.0.1:5007）。
-
-运行方式（项目根目录 D:\\Heima_Study\\Project\\SmartVoyage）：
-    python smart_voyage/tests/test_trip_a2a.py
-    python smart_voyage/tests/test_trip_a2a.py http://127.0.0.1:5009
-"""
+"""检查行程代理的结果解析、任务状态和服务响应。"""
 
 import os
 import sys

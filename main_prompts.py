@@ -1,22 +1,4 @@
-"""
-需求：定义SmartVoyage项目中使用的各种提示模板，用于不同场景的对话处理
-
-什么是 Prompt Template（提示模板）？
-    提示模板是一种可复用的文本模板，其中包含固定内容和可变变量（用 {变量名} 表示）。
-    例如：模板 "你好，{name}！" 在填入 name="张三" 后会变成 "你好，张三！"。
-
-为什么使用模板类管理？
-    1. 集中管理：所有 prompt 定义在同一个文件中，方便查找和修改
-    2. 可复用：同一个模板可以被多处调用
-    3. 参数化：通过变量注入不同上下文，避免字符串拼接
-
-本项目中的 Prompt 分类：
-    1. 意图识别类：intent_prompt —— 识别用户想做什么
-    2. 结果总结类：summarize_weather_prompt、summarize_ticket_prompt —— 将原始数据转化为友好回复
-    3. 内容生成类：attraction_prompt —— 直接生成景点推荐
-    4. 任务规划类：planning_prompt —— 判断任务复杂度并生成执行计划（Planning + ReAct 架构）
-    5. ReAct推理类：react_prompt、react_summary_prompt —— 逐步推理和最终汇总
-"""
+"""定义主助手的意图识别、任务规划和回复提示词。"""
 
 from langchain_core.prompts import ChatPromptTemplate  # LangChain 的聊天提示模板类
 
@@ -34,7 +16,7 @@ class SmartVoyagePrompts:
         result = chain.invoke({"query": "北京天气"})  # 调用并传入变量
     """
 
-    # ==================== 意图识别 ====================
+    # 意图识别
 
     @staticmethod
     def intent_prompt():
@@ -85,7 +67,7 @@ class SmartVoyagePrompts:
 用户查询：{query}
 """)
 
-    # ==================== 结果总结 ====================
+    # 结果总结
 
     @staticmethod
     def summarize_weather_prompt():
@@ -146,7 +128,7 @@ class SmartVoyagePrompts:
 结果：{raw_response}
 """)
 
-    # ==================== 内容生成 ====================
+    # 内容生成
 
     @staticmethod
     def attraction_prompt():
@@ -176,7 +158,7 @@ class SmartVoyagePrompts:
 目的地天气：{weather_info}
 """)
 
-    # ==================== 任务规划 ====================
+    # 任务规划
 
     @staticmethod
     def planning_prompt():
@@ -231,7 +213,7 @@ class SmartVoyagePrompts:
 输出严格为JSON，不要添加额外文本：{{"need_plan": true, "reason": "原因", "steps": [{{"step": 1, "action": "...", "intent": "...", "depends_on": 0}}, ...]}}
 """)
 
-    # ==================== ReAct 推理 ====================
+    # ReAct 推理
 
     @staticmethod
     def react_prompt():

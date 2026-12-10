@@ -1,156 +1,6 @@
-"""
-需求：SmartVoyage核心对话服务，供CLI和API共同调用
+"""识别旅行意图、规划任务并协调 A2A 子代理。"""
 
-架构说明：
-    本模块实现了智能旅游助手的核心对话流程，采用优化的 Planning + ReAct 架构：
-    1. 意图识别（intent_agent）：分析用户输入，识别出用户想做什么（查天气/查机票/查景点等）
-    2. 启发式路由（_should_skip_planning）：快速判断任务复杂度
-       - 单意图或独立多意图：跳过规划，直接执行（省去 1 次 LLM 调用）
-       - 含依赖关系的复杂任务：调用 planning_agent 生成执行计划
-    3. ReAct循环（react_loop）：针对复杂任务，逐步执行每个步骤
-       - Action（行动）：直接调用对应的 agent 执行查询（跳过 Thought 推理，省去每步 1 次 LLM 调用）
-       - Observation（观察）：记录执行结果，供后续步骤参考
-    4. 结果汇总：所有步骤完成后，生成一条连贯的最终回复
-
-整体流程：
-    用户输入 → 意图识别 → [跳过规划 / 调用planning_agent] → [直接执行 / ReAct循环] → 返回回复
-
-A2A架构说明：
-    Agent2Agent (A2A) 是一种代理间通信协议。本系统通过 AgentNetwork 管理多个子代理：
-    - WeatherQueryAssistant（天气查询代理）：运行在 localhost:5005
-    - TicketAssistant（票务代理）：运行在 localhost:5006
-    - TripAssistant（行程管家代理）：运行在 localhost:5007
-    主助手通过 A2A 协议向子代理发送任务请求，获取查询结果后整合回复用户。
-
-架构图：
-
-+─────────────────────────────────────────────────────────────────────────────+
-│                           ChatService  类                                   │
-│                                                                             │
-│  ┌────────────────── 成员变量 ──────────────────┐                           │
-│  │  agent_urls{}          ── 子代理地址映射       │                           │
-│  │  agent_network         ── AgentNetwork 实例   │                           │
-│  │  llm                   ── ChatOpenAI (LLM)    │                           │
-│  │  memory                ── ConversationMemory  │                           │
-│  │  messages[]            ── 当前对话消息列表     │                           │
-│  │  conversation_history  ── 完整对话字符串       │                           │
-│  │  _available_tools_text ── 工具列表缓存         │                           │
-│  └───────────────────────────────────────────────┘                           │
-│                                                                             │
-│  ┌────────────────── 方法分层 ──────────────────┐                           │
-│  │                                               │                           │
-│  │  [入口层]                                     │                           │
-│  │  chat()               ── 标准对话入口          │                           │
-│  │  chat_stream()        ── 流式对话入口          │                           │
-│  │                                               │                           │
-│  │  [智能决策层]                                 │                           │
-│  │  intent_agent()       ── 意图识别 (LLM)       │                           │
-│  │  _should_skip_planning() ── 启发式路由规则     │                           │
-│  │  planning_agent()     ── 任务规划 (LLM)       │                           │
-│  │                                               │                           │
-│  │  [执行层]                                     │                           │
-│  │  react_loop()         ── ReAct 循环 (标准)    │                           │
-│  │  _react_loop_stream() ── ReAct 循环 (流式)    │                           │
-│  │  execute_step()       ── 执行单个计划步骤      │                           │
-│  │                                               │                           │
-│  │  [代理调用层]                                 │                           │
-│  │  _call_agent_intent()       ── 统一调用 (标准) │                           │
-│  │  _call_agent_intent_stream() ── 统一调用 (流式)│                           │
-│  │                                               │                           │
-│  │  [辅助层]                                     │                           │
-│  │  get_available_tools()  ── 动态工具列表        │                           │
-│  │  get_agent_cards()      ── 获取代理卡片        │                           │
-│  │  _init_db_and_load_memory() ── DB初始化+加载   │                           │
-│  │  update_user_profile()  ── 更新用户偏好        │                           │
-│  │  get_memory_state()     ── 记忆状态摘要        │                           │
-│  │  clear_memory()         ── 清空所有记忆        │                           │
-│  └───────────────────────────────────────────────┘                           │
-└─────────────────────────────────────────────────────────────────────────────+
-
-请求处理流程 (chat / chat_stream):
-
-    用户输入
-       │
-       ▼
-    ┌─────────────────┐
-    │ 1. 写入记忆       │  memory.add_message("user", input)
-    └────────┬────────┘
-             ▼
-    ┌─────────────────┐
-    │ 2. 意图识别       │  intent_agent() → LLM → (intents, queries, follow_up)
-    └────────┬────────┘
-             ▼
-    ┌──────────────────────────────────────────────┐
-    │ 3. 特殊情况判断                                │
-    │    out_of_scope?  → 返回追问                   │
-    │    follow_up?     → 返回追问                   │
-    └────────────────────┬─────────────────────────┘
-                         ▼
-    ┌──────────────────────────────────────────────┐
-    │ 4. 任务规划                                    │
-    │    _should_skip_planning()?                   │
-    │      ├─ YES → plan = {need_plan: false}       │
-    │      └─ NO  → planning_agent() → LLM 生成计划 │
-    └────────────────────┬─────────────────────────┘
-                         ▼
-    ┌──────────────────────────────────────────────┐
-    │ 5. 执行                                        │
-    │    need_plan?                                 │
-    │      ├─ YES → react_loop()                    │
-    │      │         ├─ 按 depends_on 分组           │
-    │      │         ├─ 组内并行 execute_step()      │
-    │      │         │    → _call_agent_intent()    │
-    │      │         └─ 汇总 → LLM 生成连贯回复      │
-    │      │                                        │
-    │      └─ NO  → 遍历 intents                    │
-    │                → _call_agent_intent() 每个意图 │
-    │                → 拼接所有回复                  │
-    └────────────────────┬─────────────────────────┘
-                         ▼
-    ┌─────────────────┐
-    │ 6. 写入记忆       │  memory.add_message("assistant", response)
-    └────────┬────────┘
-             ▼
-         返回回复
-
-_call_agent_intent() 内部路由:
-
-    intent
-       │
-       ├─ attraction → attraction_prompt() + LLM → 直接生成
-       │
-       ├─ flight/train/concert/car_rental/...
-       │     │
-       │     ├─ 提取实体 → memory.extract_entities()
-       │     ├─ 更新上下文 → memory.update_task_context()
-       │     ├─ A2A → agent.send_task_async(task)
-       │     │        ├─ WeatherQueryAssistant → summarize_weather_prompt() + LLM
-       │     │        ├─ TicketAssistant/TicketQueryAssistant/TripAssistant
-       │     │        │                          → summarize_ticket_prompt() + LLM
-       │     │        └─ 其他 → 直接返回原始结果
-       │     └─ 返回总结结果
-       │
-       └─ 未识别 → "暂不支持此意图"
-
-子代理调用关系:
-
-    ChatService (主助手 :5004)
-       │
-       ├── [A2A :5005] → WeatherQueryAssistant  (天气查询)
-       ├── [A2A :5006] → TicketAssistant        (票务预定)
-       ├── [A2A :5007] → TripAssistant          (行程管家: 租车/旅游团/保险)
-       │
-       └── [直连 LLM]  → attraction (景点推荐，不走子代理)
-
-优化策略总结:
-
-    1. 启发式路由   → 简单任务跳过 planning_agent，省 1 次 LLM 调用
-    2. 省略 Thought → ReAct 循环中跳过 Thought 推理，每步省 1 次 LLM 调用
-    3. 并行执行     → 无依赖步骤通过 asyncio.gather() 并发执行
-    4. 工具缓存     → _available_tools_text 缓存，避免重复查询 agent card
-"""
-
-# ==================== 导入依赖 ====================
+# 导入依赖
 import asyncio  # 异步IO库，用于并发调用多个 agent（异步网络请求）
 import json  # JSON处理，用于解析大模型的JSON输出和序列化数据
 import uuid  # 唯一标识符生成，用于给每个任务分配唯一ID
@@ -224,39 +74,30 @@ class ChatService:
         3. 初始化记忆管理器
         4. 初始化对话历史和工具列表缓存
         """
-        # ========== 1. 配置 A2A 代理网络 ==========
-        # 记录每个子代理的访问地址
         self.agent_urls = {
-            "WeatherQueryAssistant": "http://localhost:5005",  # 天气查询代理的地址
-            "TicketAssistant": "http://localhost:5006",        # 票务代理的地址
-            "TripAssistant": "http://localhost:5007"           # 行程管家代理的地址
+            "WeatherQueryAssistant": "http://localhost:5005",
+            "TicketAssistant": "http://localhost:5006",
+            "TripAssistant": "http://localhost:5007"
         }
-        # 创建代理网络实例，给它起个名字
         self.agent_network = AgentNetwork(name="旅行助手网络")
-        # 向网络中注册子代理，使用自定义超时（120秒），避免子代理 LLM+MCP 调用链超时
         self.agent_network.add("WeatherQueryAssistant", A2AClient("http://localhost:5005", timeout=30))
         self.agent_network.add("TicketAssistant", A2AClient("http://localhost:5006", timeout=30))
         self.agent_network.add("TripAssistant", A2AClient("http://localhost:5007", timeout=30))
 
-        # ========== 2. 初始化大模型连接 ==========
-        # 使用 LangChain 的 ChatOpenAI 接口连接大模型
-        # SiliconFlow 兼容 OpenAI API 格式，所以可以用 ChatOpenAI
-        # 座椅图识别需要用到
         self.llm = ChatOpenAI(
-            model=conf.model_name,     # 模型名称，如 ""
-            api_key=conf.api_key,      # API 密钥
-            base_url=conf.base_url,    # API 基础地址
-            temperature=0.1,            # 温度参数：越小输出越确定、越稳定（0.1表示比较严谨）
-            timeout = 30,  # 新增：原来没有超时
-            max_retries = 1,  # 新增
-            extra_body = {"enable_thinking": False},  # 新增：关键
+            model=conf.model_name,
+            api_key=conf.api_key,
+            base_url=conf.base_url,
+            temperature=0.1,
+            timeout = 30,
+            max_retries = 1,
+            extra_body = {"enable_thinking": False},
         )
 
-        # ========== 3. 初始化记忆和对话状态 ==========
-        self.memory = ConversationMemory(short_term_limit=10)  # 短期记忆最多保留10条对话
-        self.messages = []           # 对话消息列表，格式：[{"role": "user/assistant", "content": "..."}]
-        self.conversation_history = ""  # 完整对话历史字符串，用于调试和展示
-        self._available_tools_text = "" # 缓存的可用工具列表文本，避免重复查询
+        self.memory = ConversationMemory(short_term_limit=10)
+        self.messages = []
+        self.conversation_history = ""
+        self._available_tools_text = ""
         # 代理卡片缓存：/api/agents 每次刷新都会调用，缓存 5 分钟，避免频繁请求子代理
         self._agent_card_cache = []
         self._agent_card_cache_time = 0.0
@@ -272,7 +113,6 @@ class ChatService:
 用户查询：{query}
 """)
 
-        # ========== 4. 初始化数据库连接，加载持久化记忆 ==========
         self._init_db_and_load_memory()
 
     def get_available_tools(self) -> str:
@@ -347,7 +187,7 @@ class ChatService:
             logger.warning(f"数据库连接初始化失败: {e}")
             self.memory.set_db_connection(None)
 
-    # ==================== 通用辅助方法 ====================
+    # 通用辅助方法
 
     def _history_text(self, exclude_last_user: bool = False) -> str:
         """
@@ -711,7 +551,7 @@ class ChatService:
         # 根据意图类型，从配置中查找对应的 agent 名称
         agent_name = conf.intent.get(intent)
 
-        # ========== 情况1：景点推荐 ===========
+        # 情况1：景点推荐
         # 景点推荐不需要调用子代理，直接让大模型生成推荐内容
         # 但会先查询目的地天气，确保推荐基于真实天气而非虚构
         if intent == "attraction":
@@ -721,7 +561,7 @@ class ChatService:
             # 否则 ChatPromptTemplate 会抛 "missing variables" 异常（流式/非流式都一样）
             return chain.invoke({"query": query_str, "weather_info": weather_info}).content.strip()
 
-        # ========== 情况2：需要调用子代理 ===========
+        # 情况2：需要调用子代理
         elif agent_name:
             # 对于票务查询类意图，提取关键实体（城市、日期等）保存到记忆中
             # 这样后续对话可以引用这些实体（多轮对话场景）
@@ -773,7 +613,7 @@ class ChatService:
                 # 其他代理直接返回原始结果
                 return agent_result
 
-        # ========== 情况3：未识别的意图 ===========
+        # 情况3：未识别的意图
         else:
             logger.warning(f"意图 {intent} 没有对应的代理，返回兜底回复")
             return (
@@ -880,7 +720,7 @@ class ChatService:
         step_results = await self._run_steps(steps, user_queries)
         observations = [item["result"] for item in step_results]
 
-        # ========== 所有步骤完成后的最终汇总 ==========
+        # 所有步骤完成后的最终汇总
         if len(step_results) > 1:
             # 多个步骤：使用专门的汇总 prompt，将各步骤结果整合成一条连贯回复
             summary_chain = SmartVoyagePrompts.react_summary_prompt() | self.llm
@@ -968,10 +808,10 @@ class ChatService:
         self.conversation_history += f"\nUser: {user_input}"
 
         try:
-            # ========== 步骤1：意图识别 ==========
+            # 步骤1：意图识别
             intents, user_queries, follow_up_message = self.intent_agent(user_input)
 
-            # ========== 步骤2：处理特殊情况 ==========
+            # 步骤2：处理特殊情况
             if "out_of_scope" in intents:
                 # 用户输入超出系统能力范围，返回追问消息（模型没给追问时用默认话术兜底）
                 response = follow_up_message or self._out_of_scope_reply()
@@ -979,7 +819,7 @@ class ChatService:
                 # 意图识别两次都失败或返回空列表：给一个可读的兜底，而不是空字符串
                 response = follow_up_message or self._out_of_scope_reply()
             else:
-                # ========== 步骤3：任务规划 ==========
+                # 步骤3：任务规划
                 # 启发式判断：单意图或独立多意图跳过 planning_agent，省去1次LLM调用
                 if self._should_skip_planning(intents):
                     plan = {"need_plan": False, "reason": "启发式判断：任务简单，可直接执行", "steps": []}
@@ -990,12 +830,12 @@ class ChatService:
                 logger.info(f"规划结果: need_plan={need_plan}, reason={plan.get('reason', '')}")
 
                 if need_plan:
-                    # ========== 复杂任务：进入 ReAct 循环 ==========
+                    # 复杂任务：进入 ReAct 循环
                     # 获取计划步骤，逐步执行
                     steps = plan.get("steps", [])
                     response = await self.react_loop(steps, user_queries)
                 else:
-                    # ========== 简单任务：直接执行 ==========
+                    # 简单任务：直接执行
                     # 对每个识别到的意图，直接调用对应的处理逻辑
                     responses = []    # 收集每个意图的回复
                     routed_agents = []  # 记录路由到了哪些 agent
@@ -1282,7 +1122,7 @@ class ChatService:
         """
         agent_name = conf.intent.get(intent)
 
-        # ========== 情况1：景点推荐（主服务直接用 LLM 生成，先补天气上下文） ==========
+        # 情况1：景点推荐（主服务直接用 LLM 生成，先补天气上下文）
         if intent == "attraction":
             chain = SmartVoyagePrompts.attraction_prompt() | self.llm
             weather_info = await self._fetch_weather_for_attraction(query_str)

@@ -1,43 +1,4 @@
-"""
-公共模块：A2A 服务器追问消息识别工具
-
-设计背景：
-    项目中有多个 A2A 服务器（weather_server / ticket_server / trip_server），
-    都需要判断 LLM 返回的文本是"查询结果"还是"追问用户补充信息"，
-    进而设置不同的 TaskState（COMPLETED / INPUT_REQUIRED）。
-
-    最初每个服务器都自己写了一套关键词判断：
-      - weather:  if "请提供" in text or "请确认" in text:
-      - ticket:   if "缺少" in output:
-      - trip:     if "请提供" in text or "请确认" in text:
-    这种纯关键词匹配非常脆弱：
-      - 漏判：LLM 实际追问不含这些词，被错判为 COMPLETED
-      - 误判：正常回复（如错误提示）含这些词，被错判为 INPUT_REQUIRED
-
-解决方案 —— 按可靠性从高到低的三层判断策略：
-    第 1 层（最可靠）：LLM 按 prompt 约定输出结构化 JSON：
-                       {"need_more_info": true/false, "message": "..."}
-    第 2 层：LLM 在追问开头输出 [追问] 显式标记
-    第 3 层（启发式兜底）：关键词匹配；对未使用 JSON/标记的模型保底
-
-    推荐新代码统一使用 parse_agent_output()（同时覆盖以上三层）；
-    is_followup_message() 保留兼容旧的标记/启发式调用方式。
-
-使用方式：
-    1. 在各 A2A 服务器的 system prompt 中约定 JSON 输出格式
-    2. 在 handle_task 中调用 parse_agent_output() 得到 (need_more_info, message)
-    3. 按 need_more_info 设置 TaskState.INPUT_REQUIRED / COMPLETED
-
-示例：
-    from smart_voyage.utils.followup import parse_agent_output
-
-    need_more_info, clean_text = parse_agent_output(result_text)
-    if need_more_info:
-        task.status = TaskStatus(state=TaskState.INPUT_REQUIRED, ...)
-    else:
-        task.artifacts = [{"parts": [{"type": "text", "text": clean_text}]}]
-        task.status = TaskStatus(state=TaskState.COMPLETED)
-"""
+"""解析代理回复并识别需要用户补充信息的情况。"""
 
 import json
 import re

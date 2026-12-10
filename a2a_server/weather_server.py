@@ -1,39 +1,12 @@
-"""
-需求：实现基于A2A的天气查询服务器，处理用户的天气查询请求并返回结果
+"""通过 A2A 接收天气请求并调用天气 MCP 工具。"""
 
-架构说明：
-    本服务器是 SmartVoyage 系统中的一个子代理（Sub-Agent），负责处理天气查询任务。
-    它运行在独立的进程中（localhost:5005），通过 A2A（Agent2Agent）协议与主助手通信。
-
-    1. 主助手通过 A2A 协议向本服务器发送任务（Task）
-    2. 本服务器收到任务后，提取用户的自然语言查询
-    3. 使用 LangChain Agent（基于工具调用的 Agent）处理查询：
-       a. LLM 分析用户输入，从自然语言中提取参数（城市、日期等）
-       b. 调用 MCP Server 的参数化工具（query_weather）
-       c. MCP Server 内部根据参数拼接 SQL 并执行查询
-       d. 工具返回结果后，LLM 将结果格式化为友好的中文回复
-    4. 将结果返回给主助手
-    涉及的关键技术：
-    - LangChain Agent: 让 LLM 自主选择和使用工具的框架
-    - Tool Calling Agent: LLM 以结构化格式调用工具
-    - MCP Tools: MCP Server 提供的参数化工具（city、start_date、end_date）
-    - AgentExecutor: 负责运行 Agent 循环（思考→调用工具→处理结果→继续）
-"""
-
-# ==================== 导入依赖 ====================
 import json
-import asyncio#异步库
-from mcp import ClientSession #会话类
-from mcp.client.streamable_http import streamablehttp_client #streamable-http传输方式的客户端
+import asyncio
+from mcp import ClientSession
+from mcp.client.streamable_http import streamablehttp_client
 from python_a2a import A2AServer, run_server, AgentCard, AgentSkill, TaskStatus, TaskState
-#run_server -- 启动A2AServer服务
-#AgentCard -- 子代理的名片
-#AgentSkill --- 子代理的技能
-#TaskStatus --- 状态管理类
-#TaskState --- 状态枚举
 from langchain_openai import ChatOpenAI
 from langchain_mcp_adapters.tools import load_mcp_tools
-#load_mcp_tools --- 获取mcpServer工具列表、把工具转成StructuredTool对象
 from langchain.agents import create_agent
 from smart_voyage.config import Config
 from smart_voyage.create_logger import logger

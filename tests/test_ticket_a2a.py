@@ -1,16 +1,4 @@
-"""
-票务查询 A2A 服务测试用例。
-
-包含：
-1. 单元测试：parse_agent_output 对票务场景追问/结果的判定。
-2. 状态映射测试：mock 掉 query_tickets（不访问 MCP/LLM），验证 handle_task
-   在 success + need_more_info / success 结果 / error 三种情况下的 TaskState。
-3. 集成测试（可选）：若 5006 服务可用则实际请求，否则打印 SKIP。
-
-运行方式（项目根目录 D:\\Heima_Study\\Project\\SmartVoyage）：
-    python smart_voyage/tests/test_ticket_a2a.py
-    python smart_voyage/tests/test_ticket_a2a.py http://127.0.0.1:5006
-"""
+"""检查票务代理的结果解析、任务状态和服务响应。"""
 
 import asyncio
 import os

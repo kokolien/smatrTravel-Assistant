@@ -1,15 +1,19 @@
 import requests
 import json
 
-#天气：'https://your-api-host/v7/weather/3d?location=116.41%2C39.92'
-#获取城市ID：'https://your-api-host/geo/v2/city/lookup?location=116.41%2C39.92'
-api_host='n34gkkucg8.re.qweatherapi.com'
-api_key = '7a5126dcae3842338a12dcb8b46f298c'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from smart_voyage.config import Config
+
+config = Config()
 
 def get_city_id(city_name):
-    url = f'https://{api_host}/geo/v2/city/lookup?location={city_name}'
+    url = f'{config.weather_base_url}/geo/v2/city/lookup?location={city_name}'
     headers = {
-        'X-QW-Api-Key': api_key
+        'X-QW-Api-Key': config.weather_api_key
     }
     response = requests.get(url, headers=headers)
     if response.status_code == 200:
@@ -22,9 +26,9 @@ def get_city_id(city_name):
 
 
 def get_weather(location_id):
-    url= f'https://{api_host}/v7/weather/3d?location={location_id}'
+    url= f'{config.weather_base_url}/v7/weather/3d?location={location_id}'
     headers = {
-        'X-QW-Api-Key':api_key
+        'X-QW-Api-Key': config.weather_api_key
     }
     response = requests.get(url, headers=headers)
     if response.status_code == 200:

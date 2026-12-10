@@ -1,15 +1,4 @@
-"""
-天气查询 A2A 服务测试用例。
-
-包含两部分：
-1. 单元测试：验证 parse_agent_output 对“是否需要追问”的判定逻辑（离线、确定性）。
-   重点对比优化前（仅判断 “请提供”/“请确认”）与优化后的差异。
-2. 集成测试：直接请求运行中的 A2A 天气服务（http://127.0.0.1:5005），
-   验证端到端查询流程与返回的任务状态。
-
-运行方式（在项目根目录 D:\\Heima_Study\\Project\\SmartVoyage 下）：
-    python smart_voyage/tests/test_weather_a2a.py
-"""
+"""检查天气代理的追问识别和服务响应。"""
 
 import json
 import os

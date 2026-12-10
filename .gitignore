@@ -136,3 +136,34 @@ dmypy.json
 
 # Cython debug symbols
 cython_debug/
+
+# Local credentials and runtime configuration
+/.env.*
+!/.env.example
+/.envrc
+/config.local.py
+/.secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.crt
+
+# Local logs, databases, dumps, and scratch scripts
+/logs/
+/backups/
+/dumps/
+/sql/Query.sql
+/sql/local/
+/utils/mysqlconnect_test.py
+*.sql.gz
+*.dump
+*.bak
+*.db
+*.sqlite
+*.sqlite3
+
+# Local tooling
+/.idea/
+/.vscode/

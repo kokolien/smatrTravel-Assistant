@@ -1,16 +1,4 @@
-"""
-需求：实现天气数据爬虫，定期从第三方API获取天气数据并存储到MySQL数据库
-思路步骤：
-1. 导入必要的模块和库
-2. 配置API密钥、城市代码和数据库连接参数
-3. 实现fetch_weather_data函数（从API获取天气数据）
-4. 实现get_latest_update_time函数（获取数据库中最新更新时间）
-5. 实现should_update_data函数（判断是否需要更新数据）
-6. 实现store_weather_data函数（将天气数据存储到数据库）
-7. 实现update_weather函数（更新指定城市的天气数据）
-8. 实现setup_scheduler函数（设置定时任务）
-9. 主函数（创建表、执行一次更新、启动定时任务）
-"""
+"""将天气预报写入 MySQL，并定时刷新。"""
 import requests
 import mysql.connector #连接mysql
 from datetime import datetime
@@ -23,7 +11,7 @@ import sys
 import os
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-from smart_voyage.config import Config, env
+from smart_voyage.config import Config
 
 cfg = Config()
 TZ = pytz.timezone(cfg.weather_timezone)
@@ -115,26 +103,20 @@ def fetch_weather_data(city, location):
         "X-QW-Api-Key": cfg.weather_api_key,
         "Accept-Encoding": "gzip"
     }
-    url = f"https://{cfg.weather_api_host}/v7/weather/30d?location={location}"
+    url = f"{cfg.weather_base_url}/v7/weather/30d?location={location}"
     try:
         response = requests.get(url, headers=headers, timeout=10)
         print(response)
-        # <Response [200]>
         response.raise_for_status()
         print(222222222, response.raise_for_status())
-        # 222222222 None
         print(11111111, response.headers.get('Content-Encoding'))
-        # 11111111 gzip
         if response.headers.get('Content-Encoding') == 'gzip':
             print("gzip")
-            # gzip
-            # 使用.decompress方法时候报错了
             data = gzip.decompress(response.content).decode('utf-8')
             print(1111, data)
         else:
             data = response.text
 
-        # exit()
         return json.loads(data)
     except requests.RequestException as e:
         print(f"请求 {city} 天气数据失败: {e}")
@@ -157,18 +139,6 @@ def store_weather_data(conn, cursor, city, data):
     :return:
     """
 
-    # {"code":"200",
-    # "updateTime":"2026-02-04T10:42+08:00",
-    # "fxLink":"https://www.qweather.com/weather/beijing-101010100.html",
-    # "daily":[
-    #     {"fxDate":"2026-02-04","sunrise":"07:21","sunset":"17:37","moonrise":"20:21",
-    #     "moonset":"08:41","moonPhase":"亏凸月","moonPhaseIcon":"805","tempMax":"12",
-    #     "tempMin":"-2","iconDay":"100","textDay":"晴","iconNight":"150","textNight":"晴",
-    #     "wind360Day":"225","windDirDay":"西南风","windScaleDay":"1-3","windSpeedDay":"3",
-    #     "wind360Night":"0","windDirNight":"北风","windScaleNight":"1-3","windSpeedNight":"16",
-    #     "humidity":"29","precip":"0.0","pressure":"1016","vis":"25","cloud":"0","uvIndex":"3"}
-    #     。。。。
-    # "refer":{"sources":["QWeather"],"license":["QWeather Developers License"]}}
 
     if not data or data.get("code") != "200":
         print(f"{city} 数据无效，跳过存储。")
@@ -361,32 +331,6 @@ if __name__ == "__main__":
 
     # 立即执行一次更新
     update_weather()
-    # 我们全国有2000个城市
 
     # 启动定时任务
     setup_scheduler()
-
-# 真实应该怎么更新：
-# 1 用户来查询某个城市 比如 北京的天气数据。
-# 2 去数据库中查询北京天气数据，select weather_content,update_time from weather_data where city = "北京" and date = "2026-03-04"
-# 3 检验这条数据的update_time，如果是1小时之前的，就从第三方api拉取最新数据，返回给用户。同时更新mysql数据。
-# 4 如果这条数据是1小时之内更新的，就直接返回给用户。
-# 5 做一个缓存，缓存的key是 city+date，设置过期时间ttl，当前时间-更新时间（1小时之内）
-
-# 以上是第一种方式
-# 其他方式：
-# 从redis中查，有就用，没有就查第三方api，缓存redis，设置ttl=1小时。
-
-
-# {"code":"200",
-# "updateTime":"2026-02-04T10:42+08:00",
-# "fxLink":"https://www.qweather.com/weather/beijing-101010100.html",
-# "daily":[
-#     {"fxDate":"2026-02-04","sunrise":"07:21","sunset":"17:37","moonrise":"20:21",
-#     "moonset":"08:41","moonPhase":"亏凸月","moonPhaseIcon":"805","tempMax":"12",
-#     "tempMin":"-2","iconDay":"100","textDay":"晴","iconNight":"150","textNight":"晴",
-#     "wind360Day":"225","windDirDay":"西南风","windScaleDay":"1-3","windSpeedDay":"3",
-#     "wind360Night":"0","windDirNight":"北风","windScaleNight":"1-3","windSpeedNight":"16",
-#     "humidity":"29","precip":"0.0","pressure":"1016","vis":"25","cloud":"0","uvIndex":"3"}
-#     。。。。
-# "refer":{"sources":["QWeather"],"license":["QWeather Developers License"]}}

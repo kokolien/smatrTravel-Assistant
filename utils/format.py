@@ -1,11 +1,4 @@
-"""
-需求：实现数据格式化工具，处理日期、时间和数值类型的序列化
-思路步骤：
-1. 导入必要的模块和库
-2. 实现default_encoder函数（格式化单个对象）
-3. 创建DateEncoder类（自定义JSON编码器，处理非标准类型序列化）
-4. 重写DateEncoder.default方法（处理序列化时的默认对象转换）
-"""
+"""将日期、时长和 Decimal 转换为可用的 JSON 值。"""
 import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal
